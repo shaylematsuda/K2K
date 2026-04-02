@@ -1,0 +1,101 @@
+---
+title: "ITS2 K2K"
+output: html_document
+date: "2026-03-31"
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+#Load library
+
+library(car)
+library(readxl)
+library(phyloseq)
+library(janitor)
+library(phyloseq)  
+library(zoo)
+library(stringr)
+library(vegan)
+library(multcompView)
+library("ggpubr")
+library(dplyr)
+library(plyr)
+library(gridExtra)
+library(vegan)
+#library(decontam)
+library(RColorBrewer)
+library(ggforce)
+library(cowplot)  
+library(ggplot2)
+library(grid)
+library(lmerTest)
+library(RColorBrewer)
+library(colorRamps) 
+library(devtools)
+library(phyloseq)
+library(tidyverse)
+
+#load data
+physeq <- readRDS("ps_its2.rds")
+otu <- otu_table(physeq)
+otu_df <- as.data.frame(otu)
+meta <- sample_data(physeq)
+meta_df <- as.data.frame(meta)
+
+#edit the tax table which looks weird
+tax <- tax_table(physeq)
+tax_df <- as.data.frame(tax)
+
+tax_df <- tax_df %>%
+  mutate(
+    Genus = ifelse(
+      str_starts(Species, "x"),
+      str_sub(Species, -1, -1),
+      str_sub(Species, 1, 1)
+    )
+  )
+tax_mat <- as.matrix(tax_df)
+tax_table(physeq) <- tax_table(tax_mat)
+```
+DIVs: remove samples with under 500, remove duplicated samples
+```{r}         
+## check out data
+ntaxa(physeq)  #num taxa
+nsamples(physeq)   #num samples
+sample_names(physeq)[1:5] #samp names
+rank_names(physeq) #ranks are DIV and clade
+sample_variables(physeq) #all metadata cats
+
+# create df of sample data to view 
+sample.data <- as(sample_data(physeq), "data.frame") #create sample data frame to view
+sample.data$LibrarySize <- sample_sums(physeq)
+sample.data <- sample.data[order(sample.data$LibrarySize),]
+sample.data$Index <- seq(nrow(sample.data))
+ggplot(data = sample.data, aes(x=Index, y=LibrarySize, color = species)) +
+  geom_point()
+
+#Remove all samples with <969 reads and create sample data (this loses 2 sampls only)
+#These data also useful for beta diversity analyses (non-rarefied)
+physeq_nonrare <- prune_samples(sample_sums(physeq)>=969, physeq) # remove samps , save as new obj
+physeq_data.nonrare <- as(sample_data(physeq_nonrare), "data.frame")
+
+#Make a rarefied phyloseq object 
+set.seed(711)
+
+coral_DIV2_rare <- rarefy_even_depth(physeq_nonrare, sample.size = 969, rngseed = 711)   #this removed 17 DIVs
+sample_sums(coral_DIV2_rare) #Double check that the sub-sampling worked, this should report 7000 for each sample
+coral_DIV2rare_sd <- as(sample_data(coral_DIV2_rare), "data.frame")
+
+saveRDS(coral_DIV2_rare, file = "coral_DIV2_rare.RDS", compress = TRUE)
+
+
+#Make relative abundance df
+coral_DIV2_rare_Rel <- transform_sample_counts(coral_DIV2_rare, function(x) 100 * x/sum(x))
+saveRDS(coral_DIV2_rare_Rel, file = "coral_DIV2_rare_Rel.RDS", compress = TRUE)
+```
+
